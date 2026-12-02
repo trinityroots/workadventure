@@ -1537,6 +1537,8 @@ export class GameScene extends DirtyScene {
         for (const group of this.groups.values()) {
             if (group.needsStep || group.isAnimating || conversationBubblesToUpdate.has(group)) {
                 group.step(this.getConversationBubbleAvatars(group));
+            } else {
+                group.rest();
             }
         }
         this.hasMovedThisFrame = false;
