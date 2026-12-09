@@ -56,6 +56,20 @@ export async function banUser(userUuid: string, reason = ""): Promise<boolean> {
     return response.ok;
 }
 
+/**
+ * The `playUri` a login sends to the pusher. `Room.key` drops the query string, which would lose the
+ * `?guestInvite=` token the pusher needs to let an invited guest in, so it is put back here.
+ */
+export function loginPlayUri(roomKey: string, search: URLSearchParams): string {
+    const invite = search.get("guestInvite");
+    if (!invite) {
+        return roomKey;
+    }
+    const url = new URL(roomKey);
+    url.searchParams.set("guestInvite", invite);
+    return url.toString();
+}
+
 export type GateStage = "waiting" | "joining" | "declined" | "expired";
 
 /** What the waiting page shows for a request status: it keeps waiting, then joins on approval. */

@@ -179,6 +179,9 @@ Do not edit generated `src/i18n/i18n-*.ts` files directly.
   a 5s poll (`startTradePolling` in MainLayout). Entry point is the user-list action menu, which
   invites by Matrix handle; the game service resolves the handle back to a player email. Offers
   are item stacks + gold, both sides confirm, and the swap runs atomically in the game service.
+- `Room.key` drops the query string. Anything the pusher needs from the URL at login (today only the
+  `?guestInvite=` token) goes back in through `loginPlayUri(key, room.search)` in
+  `Services/guestApproval.ts`, which `ConnectionManager` uses for the `/login-screen` redirect.
 - Match the translation import style and UI patterns of neighboring components.
 - Event listeners and subscriptions must have explicit cleanup. ESLint checks listener removal and ignored subscriptions.
 - For Phaser or media behavior, test actual runtime state rather than relying only on rendered DOM state.

@@ -22,6 +22,7 @@ import { setCurrentLocale } from "../Utils/locales";
 import { preventTabFreezing } from "../Utils/TabFreezing";
 import { ABSOLUTE_PUSHER_URL } from "../Enum/ComputedConst";
 import { openChatRoom } from "../Chat/Utils";
+import { loginPlayUri } from "../Services/guestApproval";
 import LL from "../../i18n/i18n-svelte";
 import waLogo from "../Components/images/logo.svg";
 import WebsocketReconnectingToast from "../Components/Toasts/WebsocketReconnectingToast.svelte";
@@ -93,7 +94,7 @@ class ConnectionManager {
         }
         analyticsClient.trackAdminEvent("auth.logged_sso");
         const redirectUrl = new URL("login-screen", ABSOLUTE_PUSHER_URL);
-        redirectUrl.searchParams.append("playUri", this._currentRoom.key);
+        redirectUrl.searchParams.append("playUri", loginPlayUri(this._currentRoom.key, this._currentRoom.search));
         if (manuallyTriggered) {
             redirectUrl.searchParams.append("manuallyTriggered", "true");
         }

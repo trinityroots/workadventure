@@ -10,12 +10,25 @@ import {
     fetchGuestStatus,
     guestInboxStore,
     gateStageFor,
+    loginPlayUri,
     refreshGuestInbox,
 } from "../../../src/front/Services/guestApproval";
 
 function respond(status: number, body: unknown = {}) {
     return vi.fn().mockResolvedValue({ ok: status >= 200 && status < 300, status, json: () => Promise.resolve(body) });
 }
+
+describe("loginPlayUri", () => {
+    it("keeps the guest invite token that the room key drops", () => {
+        const key = "https://play.test/~/trinityroots/office.wam";
+        expect(loginPlayUri(key, new URLSearchParams("guestInvite=abc&alone=1"))).toBe(`${key}?guestInvite=abc`);
+    });
+
+    it("leaves the room key alone without an invite", () => {
+        const key = "https://play.test/~/trinityroots/office.wam";
+        expect(loginPlayUri(key, new URLSearchParams("alone=1"))).toBe(key);
+    });
+});
 
 describe("gateStageFor", () => {
     it("keeps waiting while pending, shows joining once approved, and ends on declined or expired", () => {

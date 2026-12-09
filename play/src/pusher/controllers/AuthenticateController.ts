@@ -430,11 +430,18 @@ export class AuthenticateController extends BaseHttpController {
             res.status(403)
                 .type("html")
                 .send(
-                    '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Not invited</title></head>' +
-                        '<body style="font-family:sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem">' +
-                        "<h1>You are not invited</h1>" +
-                        "<p>This email is not invited to this world. Ask a Trinityroots team member for an invite link, " +
-                        "then open it and sign in with the Google account they invited.</p></body></html>",
+                    '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Not invited</title>' +
+                        '<meta name="viewport" content="width=device-width,initial-scale=1"></head>' +
+                        '<body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;' +
+                        'background:#1b1b29;color:#fff;font-family:system-ui,sans-serif;padding:1rem;box-sizing:border-box">' +
+                        '<main style="width:440px;max-width:100%;box-sizing:border-box;padding:2rem;text-align:center;' +
+                        "background:rgba(27,27,41,.95);border:1px solid rgba(255,255,255,.15);border-radius:6px;" +
+                        'box-shadow:0 18px 50px rgba(0,0,0,.55)">' +
+                        '<h1 style="margin:0 0 1rem;font:700 1.125rem ui-monospace,monospace;letter-spacing:.05em;' +
+                        'text-transform:uppercase;color:#ff475a">You are not invited</h1>' +
+                        '<p style="margin:0;font-size:.875rem;line-height:1.5;color:rgba(255,255,255,.8)">' +
+                        "This email is not invited to this world. Ask a Trinityroots team member for an invite link, " +
+                        "then open it and sign in with the Google account they invited.</p></main></body></html>",
                 );
         });
     }
