@@ -62,9 +62,15 @@ export async function createGuestInviteLink(roomUrl: string, expiresAt: string):
     return url.toString();
 }
 
-/** Blocks a guest by email so they cannot come back. Returns false when the email is not a guest. */
-export async function blockGuest(email: string): Promise<boolean> {
-    const response = await coreFetch("/api/guest/block", { method: "POST", body: JSON.stringify({ email }) });
+/**
+ * Bans a user in core so they cannot sign back in. Core decides who may ban whom (any team member a guest,
+ * an admin anyone else); false when it refuses.
+ */
+export async function banUser(userUuid: string, reason = ""): Promise<boolean> {
+    const response = await coreFetch(`/api/users/${encodeURIComponent(userUuid)}/ban`, {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+    });
     return response.ok;
 }
 

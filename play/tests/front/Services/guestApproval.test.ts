@@ -5,7 +5,7 @@ vi.mock("../../../src/front/Enum/EnvironmentVariable", () => ({ CORE_URL: "https
 
 import {
     answerGuestRequest,
-    blockGuest,
+    banUser,
     createGuestInviteLink,
     fetchGuestInbox,
     fetchGuestStatus,
@@ -61,13 +61,17 @@ describe("guest approval requests", () => {
         expect(new Headers(init.headers).get("Authorization")).toBe("Bearer my-token");
     });
 
-    it("blocks a guest by email and reports whether it worked", async () => {
-        const fetchMock = respond(200);
+    it("bans a user by id with an optional reason, and reports whether it worked", async () => {
+        const fetchMock = respond(204);
         vi.stubGlobal("fetch", fetchMock);
-        expect(await blockGuest("a@gmail.com")).toBe(true);
-        expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ email: "a@gmail.com" });
-        vi.stubGlobal("fetch", respond(404));
-        expect(await blockGuest("b@gmail.com")).toBe(false);
+        expect(await banUser("a+b@gmail.com", "spamming")).toBe(true);
+        const [url, init] = fetchMock.mock.calls[0];
+        expect(url).toBe("https://core.test/api/users/a%2Bb%40gmail.com/ban");
+        expect(init.method).toBe("POST");
+        expect(JSON.parse(init.body)).toEqual({ reason: "spamming" });
+        expect(new Headers(init.headers).get("Authorization")).toBe("Bearer my-token");
+        vi.stubGlobal("fetch", respond(403));
+        expect(await banUser("b@gmail.com")).toBe(false);
     });
 
     it("reads the request status and the approved pass", async () => {

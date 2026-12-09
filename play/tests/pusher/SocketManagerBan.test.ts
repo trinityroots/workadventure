@@ -100,6 +100,40 @@ describe("SocketManager.handleBanPlayerMessage", () => {
     });
 });
 
+describe("SocketManager.handleBanPlayerMessage by an admin", () => {
+    const adminAction = (banUserUuid: string, kick: boolean) =>
+        new SocketManager().handleBanPlayerMessage(moderator(), {
+            banUserUuid,
+            banUserName: "Someone",
+            kick,
+            reason: "",
+            byIp: false,
+        });
+
+    afterEach(() => {
+        vi.clearAllMocks();
+        backs.answers = [];
+    });
+
+    it("may kick a guest and a colleague", async () => {
+        await adminAction("anna@gmail.com", true);
+        await adminAction("sam@trinityroots.co.th", true);
+        expect(backs.banned).toHaveBeenCalledTimes(2);
+    });
+
+    it("may ban a colleague through the world admin", async () => {
+        await adminAction("sam@trinityroots.co.th", false);
+        expect(banUserByUuid).toHaveBeenCalledTimes(1);
+    });
+
+    it("can neither kick nor ban themselves", async () => {
+        await adminAction("moderator", true);
+        await adminAction("Moderator", false);
+        expect(backs.banned).not.toHaveBeenCalled();
+        expect(banUserByUuid).not.toHaveBeenCalled();
+    });
+});
+
 describe("SocketManager.handleBanPlayerMessage by a non-admin team member", () => {
     const staff = () =>
         mock<PusherWebSocket>({

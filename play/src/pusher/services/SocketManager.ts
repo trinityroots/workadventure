@@ -780,6 +780,8 @@ export class SocketManager implements ZoneEventListener {
 
     async handleBanPlayerMessage(client: PusherWebSocket, banPlayerMessage: BanPlayerMessage): Promise<void> {
         const socketData = client.getUserData();
+        // Nobody kicks or bans themselves (the ban fallback would otherwise kick the moderator out).
+        if (banPlayerMessage.banUserUuid.toLowerCase() === socketData.userUuid.toLowerCase()) return;
         // Kick and ban are reserved to the admins of the world, except that any team member may kick a guest
         // (a user whose email is outside the company domains); blocking a guest goes through the core API.
         if (!socketData.tags.includes("admin")) {

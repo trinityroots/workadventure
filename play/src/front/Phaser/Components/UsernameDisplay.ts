@@ -2,6 +2,7 @@ import * as Phaser from "phaser";
 import { AvailabilityStatus } from "@workadventure/messages";
 import type { GameScene } from "../Game/GameScene";
 import { waScaleManager, WaScaleManagerEvent } from "../Services/WaScaleManager";
+import { splitGuestName } from "../../Utils/GuestName";
 import { PLAYER_NAME_GAP, PLAYER_NAME_HEIGHT } from "./UsernameDisplaySizes";
 import { UsernameMegaphoneDisplay } from "./UsernameMegaphoneDisplay";
 import { UsernameRaisedHandDisplay } from "./UsernameRaisedHandDisplay";
@@ -189,8 +190,21 @@ export class UsernameDisplay {
 
     private createPlayerNameElement(): HTMLParagraphElement {
         const element = document.createElement("p");
+        const { name, isGuest } = splitGuestName(this.playerName);
 
-        element.textContent = this.playerName;
+        element.textContent = name;
+        if (isGuest) {
+            const chip = document.createElement("span");
+            chip.textContent = "GUEST";
+            chip.style.marginLeft = `calc(4px * var(--username-dom-scale, 1))`;
+            chip.style.padding = `0 calc(4px * var(--username-dom-scale, 1))`;
+            chip.style.borderRadius = `calc(6px * var(--username-dom-scale, 1))`;
+            chip.style.background = "#FFCB1F";
+            chip.style.color = "#222222";
+            chip.style.fontSize = `calc(0.7em)`;
+            chip.style.fontWeight = "700";
+            element.appendChild(chip);
+        }
         element.style.margin = "0";
         element.style.marginRight = `calc(2px * var(--username-dom-scale, 1))`;
         element.style.color = "#ffffff";
