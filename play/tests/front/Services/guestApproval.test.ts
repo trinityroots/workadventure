@@ -5,13 +5,13 @@ vi.mock("../../../src/front/Enum/EnvironmentVariable", () => ({ CORE_URL: "https
 
 import {
     answerGuestRequest,
-    fetchGuestHosts,
+    blockGuest,
+    createGuestInviteLink,
     fetchGuestInbox,
     fetchGuestStatus,
     guestInboxStore,
     isGuestPendingToken,
     refreshGuestInbox,
-    sendGuestRequest,
 } from "../../../src/front/Services/guestApproval";
 
 function fakeJwt(payload: object): string {
@@ -49,22 +49,25 @@ describe("guest approval requests", () => {
         guestInboxStore.set([]);
     });
 
-    it("loads the online hosts with the session token", async () => {
-        const fetchMock = respond(200, { hosts: [{ id: "h1", name: "Mali" }] });
+    it("creates an invite link carrying the token in the room URL", async () => {
+        const fetchMock = respond(200, { token: "tok1", expiresAt: 1 });
         vi.stubGlobal("fetch", fetchMock);
-        expect(await fetchGuestHosts()).toEqual([{ id: "h1", name: "Mali" }]);
+        const expiresAt = "2026-12-20T16:59:59.999Z";
+        const link = await createGuestInviteLink("https://play.test/_/global/map.json?x=1#Lounge", expiresAt);
+        expect(link).toBe("https://play.test/_/global/map.json?x=1&guestInvite=tok1#Lounge");
         const [url, init] = fetchMock.mock.calls[0];
-        expect(url).toBe("https://core.test/api/guest/hosts");
+        expect(url).toBe("https://core.test/api/guest/invites");
+        expect(JSON.parse(init.body)).toEqual({ expiresAt });
         expect(new Headers(init.headers).get("Authorization")).toBe("Bearer my-token");
     });
 
-    it("sends a request and maps the server answer", async () => {
-        vi.stubGlobal("fetch", respond(200));
-        expect(await sendGuestRequest("h1", "Anna")).toBe("sent");
-        vi.stubGlobal("fetch", respond(409));
-        expect(await sendGuestRequest("h1", "Anna")).toBe("already_pending");
+    it("blocks a guest by email and reports whether it worked", async () => {
+        const fetchMock = respond(200);
+        vi.stubGlobal("fetch", fetchMock);
+        expect(await blockGuest("a@gmail.com")).toBe(true);
+        expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ email: "a@gmail.com" });
         vi.stubGlobal("fetch", respond(404));
-        expect(await sendGuestRequest("h1", "Anna")).toBe("host_offline");
+        expect(await blockGuest("b@gmail.com")).toBe(false);
     });
 
     it("reads the request status and the approved pass", async () => {

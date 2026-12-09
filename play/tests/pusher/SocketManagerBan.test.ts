@@ -2,9 +2,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { mock } from "vitest-mock-extended";
 import type { WorldUser } from "@workadventure/messages";
 
-vi.mock("../../src/pusher/enums/EnvironmentVariable", () => import("./mocks/pusherEnvironmentVariableMock"));
+vi.mock("../../src/pusher/enums/EnvironmentVariable", async () => ({
+    ...(await import("./mocks/pusherEnvironmentVariableMock")),
+    OPENID_ALLOWED_EMAIL_DOMAINS: ["trinityroots.co.th"],
+}));
 
-const backs = vi.hoisted(() => ({ answers: [] as (WorldUser[] | Error)[] }));
+const backs = vi.hoisted(() => ({ answers: [] as (WorldUser[] | Error)[], banned: vi.fn() }));
 const banUserByUuid = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 vi.mock("../../src/pusher/services/ApiClientRepository", () => ({
     apiClientRepository: {
@@ -19,7 +22,7 @@ vi.mock("../../src/pusher/services/ApiClientRepository", () => ({
                     ) => (answer instanceof Error ? callback(answer) : callback(null, { users: answer })),
                 })),
             ),
-        getClient: () => Promise.resolve({ ban: vi.fn() }),
+        getClient: () => Promise.resolve({ ban: backs.banned }),
     },
 }));
 vi.mock("../../src/pusher/services/AdminService", () => ({
@@ -94,6 +97,42 @@ describe("SocketManager.handleBanPlayerMessage", () => {
         backs.answers = [[worldUser("someone", "203.0.113.42")]];
         await ban();
         expect(bannedIp()).toBeUndefined();
+    });
+});
+
+describe("SocketManager.handleBanPlayerMessage by a non-admin team member", () => {
+    const staff = () =>
+        mock<PusherWebSocket>({
+            getUserData: vi.fn().mockReturnValue({ tags: [], roomId: ROOM, userUuid: "mali@trinityroots.co.th" }),
+        });
+    const kick = (banUserUuid: string, isKick = true) =>
+        new SocketManager().handleBanPlayerMessage(staff(), {
+            banUserUuid,
+            banUserName: "Someone",
+            kick: isKick,
+            reason: "",
+            byIp: false,
+        });
+
+    afterEach(() => {
+        vi.clearAllMocks();
+        backs.answers = [];
+    });
+
+    it("may kick a guest, whose email is outside the company domains", async () => {
+        await kick("anna@gmail.com");
+        expect(backs.banned).toHaveBeenCalledTimes(1);
+    });
+
+    it("may not kick a colleague", async () => {
+        await kick("sam@trinityroots.co.th");
+        expect(backs.banned).not.toHaveBeenCalled();
+    });
+
+    it("may not ban a guest through the world admin (blocking goes through core)", async () => {
+        await kick("anna@gmail.com", false);
+        expect(backs.banned).not.toHaveBeenCalled();
+        expect(banUserByUuid).not.toHaveBeenCalled();
     });
 });
 

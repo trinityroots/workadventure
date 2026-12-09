@@ -11,6 +11,8 @@
         invitePreferencesStore,
         setInviteEntryPoint,
     } from "../../Stores/InvitePreferencesStore";
+    import { CORE_URL } from "../../Enum/EnvironmentVariable";
+    import { createGuestInviteLink } from "../../Services/guestApproval";
     import InputSwitch from "../Input/InputSwitch.svelte";
     import Select from "../Input/Select.svelte";
     import Button from "../UI/Button.svelte";
@@ -126,6 +128,36 @@
         }, TIMEOUT_COPY_LINK_BUTTON);
     }
 
+    let guestLinkState: "idle" | "copied" | "failed" = $state("idle");
+
+    /** Local calendar date as YYYY-MM-DD, `days` from today. */
+    function dateInDays(days: number): string {
+        const date = new Date(Date.now() + days * 86_400_000);
+        const pad = (n: number) => String(n).padStart(2, "0");
+        return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+    }
+
+    // Core accepts an expiry at most 365 days ahead; the end of day 364 stays inside that.
+    const guestMinDate = dateInDays(0);
+    const guestMaxDate = dateInDays(364);
+    let guestUntil = $state(dateInDays(7));
+
+    /** Creates a one-guest invite link that ends on the picked date (approval needed on first join) and copies it. */
+    async function copyGuestInviteLink() {
+        if (guestUntil < guestMinDate || guestUntil > guestMaxDate) {
+            guestLinkState = "failed";
+            return;
+        }
+        try {
+            const expiresAt = new Date(`${guestUntil}T23:59:59.999`).toISOString();
+            await navigator.clipboard.writeText(await createGuestInviteLink(getLink(), expiresAt));
+            guestLinkState = "copied";
+        } catch (err) {
+            console.error("Could not create the guest invite link", err);
+            guestLinkState = "failed";
+        }
+    }
+
     onDestroy(() => {
         if (timeout) clearTimeout(timeout);
     });
@@ -226,4 +258,33 @@
             />
         </label>
     </div>
+
+    {#if CORE_URL}
+        <div class="mt-3 flex flex-col gap-1 border-t border-white/20 pt-3" data-testid="guest-invite-link">
+            <label class="flex items-center justify-between gap-2 text-sm" for="guest-invite-until">
+                Guest access ends on
+                <input
+                    id="guest-invite-until"
+                    type="date"
+                    class="h-9 rounded-md border border-solid border-white/20 bg-contrast px-2 text-sm"
+                    min={guestMinDate}
+                    max={guestMaxDate}
+                    bind:value={guestUntil}
+                    onchange={() => (guestLinkState = "idle")}
+                />
+            </label>
+            <Button variant="secondary" size="sm" class="w-full" onclick={copyGuestInviteLink}>
+                Copy guest invite link
+            </Button>
+            <p class="mb-0 text-xs opacity-70" role="status">
+                {#if guestLinkState === "copied"}
+                    Link copied. For people outside the company: you approve them when they first join.
+                {:else if guestLinkState === "failed"}
+                    Could not create the link. Pick a date within the next year and try again.
+                {:else}
+                    For people outside the company. The link and their access end on this date.
+                {/if}
+            </p>
+        </div>
+    {/if}
 </section>

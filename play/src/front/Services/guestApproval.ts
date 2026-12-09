@@ -1,11 +1,6 @@
 import { writable } from "svelte/store";
 import { CORE_URL } from "../Enum/EnvironmentVariable";
 
-export interface GuestHost {
-    id: string;
-    name: string;
-}
-
 export interface GuestInboxRequest {
     id: string;
     guestName: string;
@@ -52,32 +47,25 @@ async function coreFetch(path: string, init: RequestInit = {}): Promise<Response
     return fetch(`${CORE_URL}${path}`, { ...init, headers });
 }
 
-export async function fetchGuestHosts(): Promise<GuestHost[]> {
-    const response = await coreFetch("/api/guest/hosts");
+/**
+ * Creates a shareable guest invite link for a room URL. The link and the guest's access both end at `expiresAt`
+ * (ISO date); the first guest who opens it needs a team member's approval.
+ */
+export async function createGuestInviteLink(roomUrl: string, expiresAt: string): Promise<string> {
+    const response = await coreFetch("/api/guest/invites", { method: "POST", body: JSON.stringify({ expiresAt }) });
     if (!response.ok) {
-        throw new Error(`Cannot load the team members (status ${response.status})`);
+        throw new Error(`Cannot create the invite link (status ${response.status})`);
     }
-    return ((await response.json()) as { hosts: GuestHost[] }).hosts;
+    const { token } = (await response.json()) as { token: string };
+    const url = new URL(roomUrl);
+    url.searchParams.set("guestInvite", token);
+    return url.toString();
 }
 
-export async function sendGuestRequest(
-    hostId: string,
-    guestName: string,
-): Promise<"sent" | "already_pending" | "host_offline" | "invalid"> {
-    const response = await coreFetch("/api/guest/requests", {
-        method: "POST",
-        body: JSON.stringify({ hostId, guestName }),
-    });
-    if (response.ok) {
-        return "sent";
-    }
-    if (response.status === 409) {
-        return "already_pending";
-    }
-    if (response.status === 404) {
-        return "host_offline";
-    }
-    return "invalid";
+/** Blocks a guest by email so they cannot come back. Returns false when the email is not a guest. */
+export async function blockGuest(email: string): Promise<boolean> {
+    const response = await coreFetch("/api/guest/block", { method: "POST", body: JSON.stringify({ email }) });
+    return response.ok;
 }
 
 export async function fetchGuestStatus(): Promise<{ status: GuestStatus; authToken?: string }> {

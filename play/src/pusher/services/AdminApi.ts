@@ -519,6 +519,32 @@ class AdminApi implements AdminInterface {
         );
     }
 
+    /**
+     * Asks workadventure-core whether an email outside the company domains may sign in as a guest: "allowed"
+     * (already has access), "pending" (a team member must approve) or "invalid" (not invited, or blocked).
+     * Fails closed: any error counts as "invalid".
+     */
+    async guestEntry(
+        email: string,
+        name: string | undefined,
+        inviteToken: string | undefined,
+    ): Promise<"allowed" | "pending" | "invalid"> {
+        if (!ADMIN_API_URL) {
+            return "invalid";
+        }
+        try {
+            const res = await axios.post<{ status?: string }>(
+                `${ADMIN_API_URL}/api/guest/entry`,
+                { email, name, inviteToken },
+                { headers: { Authorization: `${ADMIN_API_TOKEN}` } },
+            );
+            return res.data.status === "allowed" || res.data.status === "pending" ? res.data.status : "invalid";
+        } catch (err) {
+            console.error("Could not check the guest invite with the Admin API:", err);
+            return "invalid";
+        }
+    }
+
     async getUrlRoomsFromSameWorld(
         roomUrl: string,
         locale?: string,

@@ -64,7 +64,13 @@ import type { BackConnection } from "../models/Websocket/SocketData";
 
 import type { GroupDescriptor, UserDescriptor, ZoneEventListener } from "../models/Zone";
 import type { AdminConnection, AdminSocketData } from "../models/Websocket/AdminSocketData";
-import { EMBEDDED_DOMAINS_WHITELIST, FRONT_URL, GRPC_MAX_MESSAGE_SIZE, SECRET_KEY } from "../enums/EnvironmentVariable";
+import {
+    EMBEDDED_DOMAINS_WHITELIST,
+    FRONT_URL,
+    GRPC_MAX_MESSAGE_SIZE,
+    OPENID_ALLOWED_EMAIL_DOMAINS,
+    SECRET_KEY,
+} from "../enums/EnvironmentVariable";
 import type { SpaceInterface } from "../models/Space";
 import { Space } from "../models/Space";
 import { SpaceConnection } from "../models/SpaceConnection";
@@ -72,6 +78,7 @@ import { ClientNotPartOfSpaceError, SpaceDestroyedError } from "../models/SpaceV
 import type { UpgradeFailedData } from "../controllers/IoSocketController";
 import { eventProcessor } from "../models/eventProcessorInit";
 import { WS_CLOSE_CODE_SESSION_DESTROYED } from "../../common/WebSocketCloseCodes";
+import { isEmailDomainAllowed } from "./EmailDomainAllowlist";
 import { clientEventsEmitter } from "./ClientEventsEmitter";
 import { gaugeManager } from "./GaugeManager";
 import { apiClientRepository } from "./ApiClientRepository";
@@ -773,8 +780,14 @@ export class SocketManager implements ZoneEventListener {
 
     async handleBanPlayerMessage(client: PusherWebSocket, banPlayerMessage: BanPlayerMessage): Promise<void> {
         const socketData = client.getUserData();
-        // Kick and ban are reserved to the admins of the world
-        if (!socketData.tags.includes("admin")) return;
+        // Kick and ban are reserved to the admins of the world, except that any team member may kick a guest
+        // (a user whose email is outside the company domains); blocking a guest goes through the core API.
+        if (!socketData.tags.includes("admin")) {
+            const targetIsGuest =
+                OPENID_ALLOWED_EMAIL_DOMAINS.length > 0 &&
+                !isEmailDomainAllowed(banPlayerMessage.banUserUuid, OPENID_ALLOWED_EMAIL_DOMAINS);
+            if (!banPlayerMessage.kick || !targetIsGuest) return;
+        }
         const reason = banPlayerMessage.reason.trim();
         try {
             if (banPlayerMessage.kick) {

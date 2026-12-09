@@ -14,6 +14,7 @@
     import { mediaSynchronizedSpacesStore } from "../../Stores/PeerStore";
     import { analyticsClient } from "../../Administration/AnalyticsClient";
     import { meetingOf } from "../../Administration/CurrentMeeting";
+    import { blockGuest } from "../../Services/guestApproval";
     import { modals } from "@wa-modals";
     import {
         IconAlertTriangle,
@@ -33,13 +34,16 @@
     let { isOpen, userUuid, userName }: Props = $props();
 
     /** Undefined on the list of actions, set once the moderator picked one. */
-    type Step = "report" | "remove" | "kick" | "ban";
+    type Step = "report" | "remove" | "kick" | "ban" | "blockGuest";
     let step: Step | undefined = $state(undefined);
 
     let userIsBlocked = $state(false);
     /** The one text field of the modal: the report message, or the reason of a kick / ban. */
     let text = $state("");
     let textIsEmpty = $state(false);
+
+    /** The pusher labels external guests with "[Guest]"; any team member may kick or block them. */
+    const isGuest = $derived(userName.endsWith("[Guest]"));
 
     const canReport = connectionManager.currentRoom?.canReport ?? false;
 
@@ -122,7 +126,12 @@
 
     function submit() {
         const connection = gameManager.getCurrentGameScene().connection;
-        if (step === "remove") {
+        if (step === "blockGuest") {
+            // Block in core first so the guest cannot sign back in, then eject them from the room.
+            blockGuest(userUuid)
+                .then(() => connection?.emitBanPlayerMessage(userUuid, userName, true, text.trim()))
+                .catch((e) => console.error("Could not block the guest", e));
+        } else if (step === "remove") {
             removeFromConversation();
         } else if (step === "report") {
             if (text.trim() === "") {
@@ -192,7 +201,7 @@
                     {$LL.report.moderate.remove.confirmTitle({ userName })}
                 {:else if step === "kick"}
                     {$LL.report.moderate.kick.confirmTitle({ userName })}
-                {:else if step === "ban"}
+                {:else if step === "ban" || step === "blockGuest"}
                     {$LL.report.moderate.ban.confirmTitle({ userName })}
                 {:else}
                     {$LL.report.moderate.title({ userName })}
@@ -229,6 +238,22 @@
                         "moderation-remove-action",
                     )}
                 {/if}
+                {#if isGuest}
+                    {@render actionRow(
+                        $LL.report.moderate.kick.title(),
+                        $LL.report.moderate.hint.kick(),
+                        doorIcon,
+                        () => pick("kick"),
+                        "moderation-kick-action",
+                    )}
+                    {@render actionRow(
+                        $LL.report.moderate.ban.title(),
+                        $LL.report.moderate.hint.ban(),
+                        banIcon,
+                        () => pick("blockGuest"),
+                        "moderation-block-guest-action",
+                    )}
+                {/if}
                 {#if $userIsAdminStore}
                     <div class="flex flex-row items-center gap-3 text-xs uppercase opacity-50">
                         <span class="h-px grow bg-white/20"></span>
@@ -244,21 +269,23 @@
                             "moderation-remove-action",
                         )}
                     {/if}
-                    {@render actionRow(
-                        $LL.report.moderate.kick.title(),
-                        $LL.report.moderate.hint.kick(),
-                        doorIcon,
-                        () => pick("kick"),
-                        "moderation-kick-action",
-                    )}
-                    {#if hasCapability("api/ban")}
+                    {#if !isGuest}
                         {@render actionRow(
-                            $LL.report.moderate.ban.title(),
-                            $LL.report.moderate.hint.ban(),
-                            banIcon,
-                            () => pick("ban"),
-                            "moderation-ban-action",
+                            $LL.report.moderate.kick.title(),
+                            $LL.report.moderate.hint.kick(),
+                            doorIcon,
+                            () => pick("kick"),
+                            "moderation-kick-action",
                         )}
+                        {#if hasCapability("api/ban")}
+                            {@render actionRow(
+                                $LL.report.moderate.ban.title(),
+                                $LL.report.moderate.hint.ban(),
+                                banIcon,
+                                () => pick("ban"),
+                                "moderation-ban-action",
+                            )}
+                        {/if}
                     {/if}
                 {/if}
             {:else}
@@ -357,7 +384,7 @@
         </Button>
         <Button
             class="flex-1"
-            variant={step === "ban" ? "danger" : "secondary"}
+            variant={step === "ban" || step === "blockGuest" ? "danger" : "secondary"}
             dataTestId="moderation-submit"
             onclick={submit}
         >
