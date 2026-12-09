@@ -11,3 +11,8 @@ export function withGuestLabel(name: string, isGuest: boolean): string {
     }
     return `${trimmed} ${GUEST_LABEL}`;
 }
+
+/** True for a name that carries the guest label, as the pusher set it (a client cannot choose it). */
+export function hasGuestLabel(name: string): boolean {
+    return name.toLowerCase().endsWith(GUEST_LABEL.toLowerCase());
+}

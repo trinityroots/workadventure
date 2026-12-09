@@ -16,26 +16,8 @@ const INBOX_POLL_MS = 4000;
 /** Requests waiting for the signed-in team member's answer. */
 export const guestInboxStore = writable<GuestInboxRequest[]>([]);
 
-/** True when the session token belongs to an external guest who has not been let in yet. */
-export function isGuestPendingToken(token: string | null): boolean {
-    if (!token) {
-        return false;
-    }
-    try {
-        const base64 = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-        const payload = JSON.parse(atob(base64)) as { guest?: string };
-        return payload.guest === "pending";
-    } catch {
-        return false;
-    }
-}
-
 export function storedAuthToken(): string | null {
     return localStorage.getItem(AUTH_TOKEN_KEY);
-}
-
-export function storeAuthToken(token: string): void {
-    localStorage.setItem(AUTH_TOKEN_KEY, token);
 }
 
 async function coreFetch(path: string, init: RequestInit = {}): Promise<Response> {
@@ -74,20 +56,20 @@ export async function banUser(userUuid: string, reason = ""): Promise<boolean> {
     return response.ok;
 }
 
-export async function fetchGuestStatus(): Promise<{ status: GuestStatus; authToken?: string }> {
+export type GateStage = "waiting" | "joining" | "declined" | "expired";
+
+/** What the waiting page shows for a request status: it keeps waiting, then joins on approval. */
+export function gateStageFor(status: GuestStatus): GateStage {
+    return status === "pending" ? "waiting" : status === "approved" ? "joining" : status;
+}
+
+/** The waiting guest's request status, read with their own session token. */
+export async function fetchGuestStatus(): Promise<GuestStatus> {
     const response = await coreFetch("/api/guest/requests/current");
     if (!response.ok) {
         throw new Error(`Cannot read the request status (status ${response.status})`);
     }
-    return (await response.json()) as { status: GuestStatus; authToken?: string };
-}
-
-export async function fetchGuestInbox(): Promise<GuestInboxRequest[]> {
-    const response = await coreFetch("/api/guest/inbox");
-    if (!response.ok) {
-        throw new Error(`Cannot read the guest inbox (status ${response.status})`);
-    }
-    return ((await response.json()) as { requests: GuestInboxRequest[] }).requests;
+    return ((await response.json()) as { status: GuestStatus }).status;
 }
 
 /**

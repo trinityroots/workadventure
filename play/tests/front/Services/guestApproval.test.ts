@@ -7,32 +7,22 @@ import {
     answerGuestRequest,
     banUser,
     createGuestInviteLink,
-    fetchGuestInbox,
     fetchGuestStatus,
     guestInboxStore,
-    isGuestPendingToken,
+    gateStageFor,
     refreshGuestInbox,
 } from "../../../src/front/Services/guestApproval";
-
-function fakeJwt(payload: object): string {
-    const encode = (value: object) => btoa(JSON.stringify(value)).replace(/=+$/, "");
-    return `${encode({ alg: "HS256" })}.${encode(payload)}.signature`;
-}
 
 function respond(status: number, body: unknown = {}) {
     return vi.fn().mockResolvedValue({ ok: status >= 200 && status < 300, status, json: () => Promise.resolve(body) });
 }
 
-describe("isGuestPendingToken", () => {
-    it("is true only for a token marked as a pending guest", () => {
-        expect(isGuestPendingToken(fakeJwt({ identifier: "a@gmail.com", guest: "pending" }))).toBe(true);
-        expect(isGuestPendingToken(fakeJwt({ identifier: "a@gmail.com", guest: "approved" }))).toBe(false);
-        expect(isGuestPendingToken(fakeJwt({ identifier: "mali@trinityroots.co.th" }))).toBe(false);
-    });
-
-    it("is false for missing or broken tokens", () => {
-        expect(isGuestPendingToken(null)).toBe(false);
-        expect(isGuestPendingToken("not-a-token")).toBe(false);
+describe("gateStageFor", () => {
+    it("keeps waiting while pending, shows joining once approved, and ends on declined or expired", () => {
+        expect(gateStageFor("pending")).toBe("waiting");
+        expect(gateStageFor("approved")).toBe("joining");
+        expect(gateStageFor("declined")).toBe("declined");
+        expect(gateStageFor("expired")).toBe("expired");
     });
 });
 
@@ -74,9 +64,11 @@ describe("guest approval requests", () => {
         expect(await banUser("b@gmail.com")).toBe(false);
     });
 
-    it("reads the request status and the approved pass", async () => {
-        vi.stubGlobal("fetch", respond(200, { status: "approved", authToken: "new-token" }));
-        expect(await fetchGuestStatus()).toEqual({ status: "approved", authToken: "new-token" });
+    it("reads the request status of the waiting guest", async () => {
+        vi.stubGlobal("fetch", respond(200, { status: "approved" }));
+        expect(await fetchGuestStatus()).toBe("approved");
+        vi.stubGlobal("fetch", respond(404));
+        await expect(fetchGuestStatus()).rejects.toThrow();
     });
 
     it("loads the inbox into the store, and treats 404/403 as 'no guest feature'", async () => {
@@ -90,11 +82,6 @@ describe("guest approval requests", () => {
         vi.stubGlobal("fetch", respond(404));
         expect(await refreshGuestInbox()).toBe(false);
         expect(get(guestInboxStore)).toEqual([]);
-    });
-
-    it("throws on server errors when reading the inbox directly", async () => {
-        vi.stubGlobal("fetch", respond(500));
-        await expect(fetchGuestInbox()).rejects.toThrow();
     });
 
     it("answers a request and removes it from the inbox", async () => {

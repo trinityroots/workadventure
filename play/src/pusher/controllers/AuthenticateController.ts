@@ -11,14 +11,7 @@ import type { AuthTokenData } from "../services/JWTTokenManager";
 import { jwtTokenManager } from "../services/JWTTokenManager";
 import { openIDClient } from "../services/OpenIDClient";
 import { adminApi } from "../services/AdminApi";
-import {
-    DISABLE_ANONYMOUS,
-    FRONT_URL,
-    MATRIX_PUBLIC_URI,
-    OPENID_ALLOWED_EMAIL_DOMAINS,
-    PUSHER_URL,
-} from "../enums/EnvironmentVariable";
-import { isEmailDomainAllowed } from "../services/EmailDomainAllowlist";
+import { DISABLE_ANONYMOUS, FRONT_URL, MATRIX_PUBLIC_URI, PUSHER_URL } from "../enums/EnvironmentVariable";
 import { adminService } from "../services/AdminService";
 import { validateQuery } from "../services/QueryValidator";
 import { VerifyDomainService } from "../services/verifyDomain/VerifyDomainService";
@@ -369,31 +362,17 @@ export class AuthenticateController extends BaseHttpController {
             if (!email) {
                 throw new Error("No email in the response");
             }
-            if (!isEmailDomainAllowed(email, OPENID_ALLOWED_EMAIL_DOMAINS)) {
-                // External guest: only an invited email gets a pass, and it stays pending until core lets them in.
-                const entry = await adminApi.guestEntry(
-                    email,
-                    userInfo?.username,
-                    new URL(playUri).searchParams.get(GUEST_INVITE_PARAM) ?? undefined,
-                );
-                if (entry === "invalid") {
-                    console.warn(`Login refused: ${email} is not an invited guest`);
-                    res.clearCookie("playUri");
-                    res.redirect(`${PUSHER_URL}/guest-invalid`);
-                    return;
-                }
-                const guestToken = await jwtTokenManager.createAuthToken(
-                    email,
-                    undefined,
-                    undefined,
-                    userInfo?.locale,
-                    undefined,
-                    undefined,
-                    undefined,
-                    "pending",
-                );
+            // Core decides who may sign in: staff, an invited guest, or no one (not invited, or banned). A guest
+            // not yet approved still gets a session; core's room access holds them at the waiting screen.
+            const entry = await adminApi.guestEntry(
+                email,
+                userInfo?.username,
+                new URL(playUri).searchParams.get(GUEST_INVITE_PARAM) ?? undefined,
+            );
+            if (entry === "invalid") {
+                console.warn(`Login refused: ${email} is not an invited guest`);
                 res.clearCookie("playUri");
-                res.type("html").send(Mustache.render(this.redirectToRoomFile, { authToken: guestToken, playUri }));
+                res.redirect(`${PUSHER_URL}/guest-invalid`);
                 return;
             }
             const authToken = await jwtTokenManager.createAuthToken(

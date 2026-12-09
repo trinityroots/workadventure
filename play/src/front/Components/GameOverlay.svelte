@@ -22,6 +22,7 @@
     import SelectCompanionScene from "./SelectCompanion/SelectCompanionScene.svelte";
     import ErrorDialog from "./UI/ErrorDialog.svelte";
     import ErrorScreen from "./UI/ErrorScreen.svelte";
+    import GuestGate from "./Guest/GuestGate.svelte";
     import DuplicateUserConnectedModal from "./UI/DuplicateUserConnectedModal.svelte";
     import MapEditor from "./MapEditor/MapEditor.svelte";
     import RefreshPrompt from "./RefreshPrompt.svelte";
@@ -56,7 +57,9 @@
 {#if $duplicateUserConnectedStore}
     <DuplicateUserConnectedModal />
 {/if}
-{#if $errorScreenStore !== undefined}
+{#if $errorScreenStore?.code === "GUEST_PENDING"}
+    <GuestGate />
+{:else if $errorScreenStore !== undefined}
     <div class="bg-contrast">
         <ErrorScreen />
     </div>

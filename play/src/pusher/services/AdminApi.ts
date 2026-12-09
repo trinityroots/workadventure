@@ -520,17 +520,16 @@ class AdminApi implements AdminInterface {
     }
 
     /**
-     * Asks workadventure-core whether an email outside the company domains may sign in as a guest: "allowed"
-     * (already has access), "pending" (a team member must approve) or "invalid" (not invited, or blocked).
-     * Fails closed: any error counts as "invalid".
+     * Asks workadventure-core whether this email may sign in: "ok" (staff, an invited guest, or no Admin API is
+     * configured) or "invalid" (not invited, or banned). Fails closed: any error counts as "invalid".
      */
     async guestEntry(
         email: string,
         name: string | undefined,
         inviteToken: string | undefined,
-    ): Promise<"allowed" | "pending" | "invalid"> {
+    ): Promise<"ok" | "invalid"> {
         if (!ADMIN_API_URL) {
-            return "invalid";
+            return "ok";
         }
         try {
             const res = await axios.post<{ status?: string }>(
@@ -538,7 +537,7 @@ class AdminApi implements AdminInterface {
                 { email, name, inviteToken },
                 { headers: { Authorization: `${ADMIN_API_TOKEN}` } },
             );
-            return res.data.status === "allowed" || res.data.status === "pending" ? res.data.status : "invalid";
+            return res.data.status === "ok" ? "ok" : "invalid";
         } catch (err) {
             console.error("Could not check the guest invite with the Admin API:", err);
             return "invalid";

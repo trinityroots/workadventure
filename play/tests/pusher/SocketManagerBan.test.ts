@@ -2,10 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { mock } from "vitest-mock-extended";
 import type { WorldUser } from "@workadventure/messages";
 
-vi.mock("../../src/pusher/enums/EnvironmentVariable", async () => ({
-    ...(await import("./mocks/pusherEnvironmentVariableMock")),
-    OPENID_ALLOWED_EMAIL_DOMAINS: ["trinityroots.co.th"],
-}));
+vi.mock("../../src/pusher/enums/EnvironmentVariable", () => import("./mocks/pusherEnvironmentVariableMock"));
 
 const backs = vi.hoisted(() => ({ answers: [] as (WorldUser[] | Error)[], banned: vi.fn() }));
 const banUserByUuid = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
@@ -153,17 +150,25 @@ describe("SocketManager.handleBanPlayerMessage by a non-admin team member", () =
         backs.answers = [];
     });
 
-    it("may kick a guest, whose email is outside the company domains", async () => {
+    const connected = (uuid: string, name: string) => {
+        backs.answers = [[{ ...worldUser(uuid, "10.0.0.1"), name }]];
+    };
+
+    it("may kick a connected guest, recognised by the [Guest] label the pusher gave them", async () => {
+        connected("anna@gmail.com", "Anna [Guest]");
         await kick("anna@gmail.com");
         expect(backs.banned).toHaveBeenCalledTimes(1);
     });
 
-    it("may not kick a colleague", async () => {
+    it("may not kick a colleague, nor someone who is not connected", async () => {
+        connected("sam@trinityroots.co.th", "Sam");
         await kick("sam@trinityroots.co.th");
+        await kick("ghost@gmail.com");
         expect(backs.banned).not.toHaveBeenCalled();
     });
 
-    it("may not ban a guest through the world admin (blocking goes through core)", async () => {
+    it("may not ban a guest through the world admin (banning goes through core)", async () => {
+        connected("anna@gmail.com", "Anna [Guest]");
         await kick("anna@gmail.com", false);
         expect(backs.banned).not.toHaveBeenCalled();
         expect(banUserByUuid).not.toHaveBeenCalled();

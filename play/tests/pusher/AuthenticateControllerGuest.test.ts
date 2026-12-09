@@ -2,10 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Application, Request, Response } from "express";
 
-vi.mock("../../src/pusher/enums/EnvironmentVariable", async () => {
-    const base = await import("./mocks/pusherEnvironmentVariableMock");
-    return { ...base, OPENID_ALLOWED_EMAIL_DOMAINS: ["trinityroots.co.th", "roots.tech"] };
-});
+vi.mock("../../src/pusher/enums/EnvironmentVariable", () => import("./mocks/pusherEnvironmentVariableMock"));
 
 const { getUserInfo } = vi.hoisted(() => ({ getUserInfo: vi.fn() }));
 vi.mock("../../src/pusher/services/OpenIDClient", () => ({ openIDClient: { getUserInfo } }));
@@ -61,41 +58,24 @@ describe("/openid-callback with external guests", () => {
         return /setItem\("authToken", "([^"]+)"\)/.exec(html)![1];
     }
 
-    it("lets company staff straight in with a normal session, without asking core about guests", async () => {
-        const res = await callCallback("mali@trinityroots.co.th");
+    it("gives everyone core lets in a normal session, with the Google access token", async () => {
+        guestEntry.mockResolvedValue("ok");
+        const res = await callCallback("anna@gmail.com");
         const data = await jwtTokenManager.verifyJWTToken(tokenFrom(res));
-        expect(data.identifier).toBe("mali@trinityroots.co.th");
-        expect(data.guest).toBeUndefined();
-        expect(guestEntry).not.toHaveBeenCalled();
-    });
-
-    it("gives an invited outside email a pending guest pass without any Google access token", async () => {
-        guestEntry.mockResolvedValue("pending");
-        const res = await callCallback("anna@gmail.com");
-        const token = tokenFrom(res);
-        await expect(jwtTokenManager.verifyJWTToken(token)).rejects.toThrow();
-        const data = await jwtTokenManager.verifyJWTToken(token, false, true);
-        expect(data.guest).toBe("pending");
         expect(data.identifier).toBe("anna@gmail.com");
-        expect(data.accessToken).toBeUndefined();
-    });
-
-    it("also gives the pending pass to a guest core already lets in (CMS invite)", async () => {
-        guestEntry.mockResolvedValue("allowed");
-        const res = await callCallback("anna@gmail.com");
-        expect((await jwtTokenManager.verifyJWTToken(tokenFrom(res), false, true)).guest).toBe("pending");
+        expect(data.accessToken).toBe("google-access");
     });
 
     it("passes the guest's name and the invite token from the link to core", async () => {
-        guestEntry.mockResolvedValue("pending");
+        guestEntry.mockResolvedValue("ok");
         await callCallback("anna@gmail.com", "http://play.test/_/global/map.json?guestInvite=tok123&x=1#Lounge");
         expect(guestEntry).toHaveBeenCalledWith("anna@gmail.com", "Someone", "tok123");
     });
 
     it("asks core without a token when the link has none", async () => {
-        guestEntry.mockResolvedValue("allowed");
-        await callCallback("anna@gmail.com");
-        expect(guestEntry).toHaveBeenCalledWith("anna@gmail.com", "Someone", undefined);
+        guestEntry.mockResolvedValue("ok");
+        await callCallback("mali@trinityroots.co.th");
+        expect(guestEntry).toHaveBeenCalledWith("mali@trinityroots.co.th", "Someone", undefined);
     });
 
     it("redirects an uninvited outside email to the invalid page and issues no token", async () => {
