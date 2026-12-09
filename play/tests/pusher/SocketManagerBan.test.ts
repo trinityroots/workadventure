@@ -4,7 +4,7 @@ import type { WorldUser } from "@workadventure/messages";
 
 vi.mock("../../src/pusher/enums/EnvironmentVariable", () => import("./mocks/pusherEnvironmentVariableMock"));
 
-const backs = vi.hoisted(() => ({ answers: [] as (WorldUser[] | Error)[] }));
+const backs = vi.hoisted(() => ({ answers: [] as (WorldUser[] | Error)[], banned: vi.fn() }));
 const banUserByUuid = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 vi.mock("../../src/pusher/services/ApiClientRepository", () => ({
     apiClientRepository: {
@@ -19,7 +19,7 @@ vi.mock("../../src/pusher/services/ApiClientRepository", () => ({
                     ) => (answer instanceof Error ? callback(answer) : callback(null, { users: answer })),
                 })),
             ),
-        getClient: () => Promise.resolve({ ban: vi.fn() }),
+        getClient: () => Promise.resolve({ ban: backs.banned }),
     },
 }));
 vi.mock("../../src/pusher/services/AdminService", () => ({
@@ -94,6 +94,84 @@ describe("SocketManager.handleBanPlayerMessage", () => {
         backs.answers = [[worldUser("someone", "203.0.113.42")]];
         await ban();
         expect(bannedIp()).toBeUndefined();
+    });
+});
+
+describe("SocketManager.handleBanPlayerMessage by an admin", () => {
+    const adminAction = (banUserUuid: string, kick: boolean) =>
+        new SocketManager().handleBanPlayerMessage(moderator(), {
+            banUserUuid,
+            banUserName: "Someone",
+            kick,
+            reason: "",
+            byIp: false,
+        });
+
+    afterEach(() => {
+        vi.clearAllMocks();
+        backs.answers = [];
+    });
+
+    it("may kick a guest and a colleague", async () => {
+        await adminAction("anna@gmail.com", true);
+        await adminAction("sam@trinityroots.co.th", true);
+        expect(backs.banned).toHaveBeenCalledTimes(2);
+    });
+
+    it("may ban a colleague through the world admin", async () => {
+        await adminAction("sam@trinityroots.co.th", false);
+        expect(banUserByUuid).toHaveBeenCalledTimes(1);
+    });
+
+    it("can neither kick nor ban themselves", async () => {
+        await adminAction("moderator", true);
+        await adminAction("Moderator", false);
+        expect(backs.banned).not.toHaveBeenCalled();
+        expect(banUserByUuid).not.toHaveBeenCalled();
+    });
+});
+
+describe("SocketManager.handleBanPlayerMessage by a non-admin team member", () => {
+    const staff = () =>
+        mock<PusherWebSocket>({
+            getUserData: vi.fn().mockReturnValue({ tags: [], roomId: ROOM, userUuid: "mali@trinityroots.co.th" }),
+        });
+    const kick = (banUserUuid: string, isKick = true) =>
+        new SocketManager().handleBanPlayerMessage(staff(), {
+            banUserUuid,
+            banUserName: "Someone",
+            kick: isKick,
+            reason: "",
+            byIp: false,
+        });
+
+    afterEach(() => {
+        vi.clearAllMocks();
+        backs.answers = [];
+    });
+
+    const connected = (uuid: string, name: string) => {
+        backs.answers = [[{ ...worldUser(uuid, "10.0.0.1"), name }]];
+    };
+
+    it("may kick a connected guest, recognised by the [Guest] label the pusher gave them", async () => {
+        connected("anna@gmail.com", "Anna [Guest]");
+        await kick("anna@gmail.com");
+        expect(backs.banned).toHaveBeenCalledTimes(1);
+    });
+
+    it("may not kick a colleague, nor someone who is not connected", async () => {
+        connected("sam@trinityroots.co.th", "Sam");
+        await kick("sam@trinityroots.co.th");
+        await kick("ghost@gmail.com");
+        expect(backs.banned).not.toHaveBeenCalled();
+    });
+
+    it("may not ban a guest through the world admin (banning goes through core)", async () => {
+        connected("anna@gmail.com", "Anna [Guest]");
+        await kick("anna@gmail.com", false);
+        expect(backs.banned).not.toHaveBeenCalled();
+        expect(banUserByUuid).not.toHaveBeenCalled();
     });
 });
 

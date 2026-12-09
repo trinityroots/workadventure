@@ -76,6 +76,7 @@ import { clientEventsEmitter } from "./ClientEventsEmitter";
 import { gaugeManager } from "./GaugeManager";
 import { apiClientRepository } from "./ApiClientRepository";
 import { adminService } from "./AdminService";
+import { hasGuestLabel, withGuestLabel } from "./GuestLabel";
 import type { ShortMapDescription } from "./ShortMapDescription";
 import { matrixProvider } from "./MatrixProvider";
 import RecordingService from "./RecordingService";
@@ -396,7 +397,7 @@ export class SocketManager implements ZoneEventListener {
         const message = noUndefined(joinRoomFrontMessage);
 
         socketData.viewport = message.viewportMessage;
-        socketData.name = message.name;
+        socketData.name = withGuestLabel(message.name, socketData.isGuest === true);
         socketData.availabilityStatus = message.availabilityStatus;
 
         const streamToBack = socketData.backConnection;
@@ -772,8 +773,17 @@ export class SocketManager implements ZoneEventListener {
 
     async handleBanPlayerMessage(client: PusherWebSocket, banPlayerMessage: BanPlayerMessage): Promise<void> {
         const socketData = client.getUserData();
-        // Kick and ban are reserved to the admins of the world
-        if (!socketData.tags.includes("admin")) return;
+        // Nobody kicks or bans themselves (the ban fallback would otherwise kick the moderator out).
+        if (banPlayerMessage.banUserUuid.toLowerCase() === socketData.userUuid.toLowerCase()) return;
+        // Kick and ban are reserved to the admins of the world, except that any team member may kick a guest
+        // (a connected user carrying the [Guest] label); banning a guest goes through the core API.
+        if (!socketData.tags.includes("admin")) {
+            if (!banPlayerMessage.kick) return;
+            const target = (await this.getWorldUsers(socketData.world)).find(
+                (user) => user.uuid === banPlayerMessage.banUserUuid,
+            );
+            if (!target || !hasGuestLabel(target.name)) return;
+        }
         const reason = banPlayerMessage.reason.trim();
         try {
             if (banPlayerMessage.kick) {

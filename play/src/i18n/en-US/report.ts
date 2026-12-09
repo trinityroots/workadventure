@@ -2,10 +2,10 @@ import type { BaseTranslation } from "../i18n-types";
 
 const report: BaseTranslation = {
     block: {
-        title: "Block",
-        content: "Block any communication from and to {userName}. This can be reverted.",
-        unblock: "Unblock this user",
-        block: "Block this user",
+        title: "Mute",
+        content: "Mute any communication from and to {userName}. Only for you, and this can be reverted.",
+        unblock: "Unmute this user",
+        block: "Mute this user",
     },
     title: "Report",
     content: "Send a report message to the administrators of this room. They may later ban this user.",
@@ -18,7 +18,7 @@ const report: BaseTranslation = {
     moderate: {
         title: "Moderate {userName}",
         action: "Moderate",
-        block: "Block",
+        block: "Mute",
         report: "Report",
         noSelect: "ERROR : There is no action selected.",
         reason: {

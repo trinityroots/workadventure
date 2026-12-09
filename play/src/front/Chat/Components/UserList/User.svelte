@@ -15,6 +15,7 @@
     import { analyticsClient } from "../../../Administration/AnalyticsClient";
     import { createFloatingUiActions } from "../../../Utils/svelte-floatingui";
     import Avatar from "../Avatar.svelte";
+    import { splitGuestName } from "../../../Utils/GuestName";
     import UserActionButton from "./UserActionButton.svelte";
     import { IconLoader, IconSend } from "@wa-icons";
 
@@ -46,9 +47,12 @@
         8,
     );
 
+    let guestName = $derived(splitGuestName(username));
     let chunks = $derived(
         highlightWords({
-            text: username.match(/\[\d*]/) ? username.substring(0, username.search(/\[\d*]/)) : username,
+            text: guestName.name.match(/\[\d*]/)
+                ? guestName.name.substring(0, guestName.name.search(/\[\d*]/))
+                : guestName.name,
             query: $chatSearchBarValue,
         }),
     );
@@ -120,6 +124,11 @@
                                 ?.join()
                                 ?.replace("[", "")
                                 ?.replace("]", "")}
+                        </div>
+                    {/if}
+                    {#if guestName.isGuest}
+                        <div class="text-xxs bg-[#FFCB1F] text-[#222222] font-bold rounded-sm px-1 py-0.5 ms-1">
+                            GUEST
                         </div>
                     {/if}
                     {#if isAdmin}

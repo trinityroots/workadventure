@@ -10,6 +10,7 @@ import Debug from "debug";
 import type { AuthTokenData } from "../services/JWTTokenManager";
 import { jwtTokenManager } from "../services/JWTTokenManager";
 import { openIDClient } from "../services/OpenIDClient";
+import { adminApi } from "../services/AdminApi";
 import { DISABLE_ANONYMOUS, FRONT_URL, MATRIX_PUBLIC_URI, PUSHER_URL } from "../enums/EnvironmentVariable";
 import { adminService } from "../services/AdminService";
 import { validateQuery } from "../services/QueryValidator";
@@ -19,6 +20,9 @@ import { getClientIpFromXForwardedFor } from "../services/ClientIp";
 import { BaseHttpController } from "./BaseHttpController";
 
 const debug = Debug("pusher:requests");
+
+/** Query parameter that carries a guest invite token in the room link a team member shares. */
+const GUEST_INVITE_PARAM = "guestInvite";
 
 export class AuthenticateController extends BaseHttpController {
     private readonly redirectToMatrixFile: string;
@@ -78,6 +82,7 @@ export class AuthenticateController extends BaseHttpController {
         this.openIDLogin();
         this.me();
         this.openIDCallback();
+        this.guestInvalid();
         this.matrixCallback();
         this.logoutCallback();
         this.anonymLogin();
@@ -357,6 +362,19 @@ export class AuthenticateController extends BaseHttpController {
             if (!email) {
                 throw new Error("No email in the response");
             }
+            // Core decides who may sign in: staff, an invited guest, or no one (not invited, or banned). A guest
+            // not yet approved still gets a session; core's room access holds them at the waiting screen.
+            const entry = await adminApi.guestEntry(
+                email,
+                userInfo?.username,
+                new URL(playUri).searchParams.get(GUEST_INVITE_PARAM) ?? undefined,
+            );
+            if (entry === "invalid") {
+                console.warn(`Login refused: ${email} is not an invited guest`);
+                res.clearCookie("playUri");
+                res.redirect(`${PUSHER_URL}/guest-invalid`);
+                return;
+            }
             const authToken = await jwtTokenManager.createAuthToken(
                 email,
                 userInfo?.access_token,
@@ -403,6 +421,21 @@ export class AuthenticateController extends BaseHttpController {
             });
             res.type("html").send(html);
             return;
+        });
+    }
+
+    /** Where an email that was not invited as a guest lands after signing in. */
+    private guestInvalid(): void {
+        this.app.get("/guest-invalid", (req, res) => {
+            res.status(403)
+                .type("html")
+                .send(
+                    '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Not invited</title></head>' +
+                        '<body style="font-family:sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem">' +
+                        "<h1>You are not invited</h1>" +
+                        "<p>This email is not invited to this world. Ask a Trinityroots team member for an invite link, " +
+                        "then open it and sign in with the Google account they invited.</p></body></html>",
+                );
         });
     }
 

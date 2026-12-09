@@ -1,19 +1,17 @@
 <script lang="ts">
     import { onMount, type Snippet } from "svelte";
-    import type { BanIpPreviewAnswer } from "@workadventure/messages";
     import Popup from "../Modal/Popup.svelte";
     import Button from "../UI/Button.svelte";
     import TextArea from "../Input/TextArea.svelte";
-    import InputRadio from "../Input/InputRadio.svelte";
     import { LL } from "../../../i18n/i18n-svelte";
     import { blackListManager } from "../../WebRtc/BlackListManager";
     import { connectionManager } from "../../Connection/ConnectionManager";
     import { gameManager } from "../../Phaser/Game/GameManager";
     import { moderatedMeetingSpacesStore, userIsAdminStore } from "../../Stores/GameStore";
-    import { hasCapability } from "../../Connection/Capabilities";
     import { mediaSynchronizedSpacesStore } from "../../Stores/PeerStore";
     import { analyticsClient } from "../../Administration/AnalyticsClient";
     import { meetingOf } from "../../Administration/CurrentMeeting";
+    import { banUser } from "../../Services/guestApproval";
     import { modals } from "@wa-modals";
     import {
         IconAlertTriangle,
@@ -41,6 +39,9 @@
     let text = $state("");
     let textIsEmpty = $state(false);
 
+    /** The pusher labels external guests with "[Guest]"; any team member may kick or ban them. */
+    const isGuest = $derived(userName.endsWith("[Guest]"));
+
     const canReport = connectionManager.currentRoom?.canReport ?? false;
 
     /**
@@ -57,13 +58,6 @@
             : sharedSpaces.filter((space) => $moderatedMeetingSpacesStore.has(space.getName())),
     );
 
-    /** A ban locks out the account only, unless the moderator also bans the IP it connected from. */
-    let banScope: "account" | "ip" = $state("account");
-    /** Who else a ban by IP would lock out. Undefined while loading. */
-    let ipPreview = $state<BanIpPreviewAnswer | undefined>(undefined);
-    let ipPreviewFailed = $state(false);
-    const canBanIp = $derived(ipPreview !== undefined && ipPreview.ipKnown && !ipPreview.includesModerator);
-
     onMount(() => {
         userIsBlocked = blackListManager.isBlackListed(userUuid);
     });
@@ -72,29 +66,6 @@
         step = next;
         text = "";
         textIsEmpty = false;
-        if (next === "ban") {
-            banScope = "account";
-            loadIpPreview();
-        }
-    }
-
-    function loadIpPreview() {
-        ipPreview = undefined;
-        ipPreviewFailed = false;
-        const connection = gameManager.getCurrentGameScene().connection;
-        if (!connection) {
-            ipPreviewFailed = true;
-            return;
-        }
-        connection
-            .queryBanIpPreview(userUuid)
-            .then((preview) => {
-                ipPreview = preview;
-            })
-            .catch((e) => {
-                console.error("Could not check who shares the IP address of the user to ban", e);
-                ipPreviewFailed = true;
-            });
     }
 
     function toggleBlock() {
@@ -122,7 +93,16 @@
 
     function submit() {
         const connection = gameManager.getCurrentGameScene().connection;
-        if (step === "remove") {
+        if (step === "ban") {
+            // Ban in core first so they cannot sign back in, then eject them from the room.
+            const reason = text.trim();
+            banUser(userUuid, reason)
+                .then((banned) => {
+                    if (banned) connection?.emitBanPlayerMessage(userUuid, userName, true, reason);
+                    else console.error("Core refused the ban");
+                })
+                .catch((e) => console.error("Could not ban the user", e));
+        } else if (step === "remove") {
             removeFromConversation();
         } else if (step === "report") {
             if (text.trim() === "") {
@@ -138,14 +118,8 @@
                 ${text}
             `,
             );
-        } else {
-            connection?.emitBanPlayerMessage(
-                userUuid,
-                userName,
-                step === "kick",
-                text.trim(),
-                step === "ban" && banScope === "ip" && canBanIp,
-            );
+        } else if (step === "kick") {
+            connection?.emitBanPlayerMessage(userUuid, userName, true, text.trim());
         }
         modals.close();
     }
@@ -229,6 +203,22 @@
                         "moderation-remove-action",
                     )}
                 {/if}
+                {#if isGuest}
+                    {@render actionRow(
+                        $LL.report.moderate.kick.title(),
+                        $LL.report.moderate.hint.kick(),
+                        doorIcon,
+                        () => pick("kick"),
+                        "moderation-kick-action",
+                    )}
+                    {@render actionRow(
+                        $LL.report.moderate.ban.title(),
+                        $LL.report.moderate.hint.ban(),
+                        banIcon,
+                        () => pick("ban"),
+                        "moderation-ban-action",
+                    )}
+                {/if}
                 {#if $userIsAdminStore}
                     <div class="flex flex-row items-center gap-3 text-xs uppercase opacity-50">
                         <span class="h-px grow bg-white/20"></span>
@@ -244,14 +234,14 @@
                             "moderation-remove-action",
                         )}
                     {/if}
-                    {@render actionRow(
-                        $LL.report.moderate.kick.title(),
-                        $LL.report.moderate.hint.kick(),
-                        doorIcon,
-                        () => pick("kick"),
-                        "moderation-kick-action",
-                    )}
-                    {#if hasCapability("api/ban")}
+                    {#if !isGuest}
+                        {@render actionRow(
+                            $LL.report.moderate.kick.title(),
+                            $LL.report.moderate.hint.kick(),
+                            doorIcon,
+                            () => pick("kick"),
+                            "moderation-kick-action",
+                        )}
                         {@render actionRow(
                             $LL.report.moderate.ban.title(),
                             $LL.report.moderate.hint.ban(),
@@ -274,55 +264,6 @@
                     {/if}
                 </p>
                 {#if step === "ban"}
-                    <fieldset class="flex flex-col" data-testid="moderation-ban-scope">
-                        <InputRadio
-                            label={$LL.report.moderate.ban.scope.account()}
-                            value="account"
-                            bind:group={banScope}
-                            id="moderation-ban-scope-account"
-                        />
-                        <InputRadio
-                            label={$LL.report.moderate.ban.scope.ip()}
-                            value="ip"
-                            bind:group={banScope}
-                            disabled={!canBanIp}
-                            id="moderation-ban-scope-ip"
-                        />
-                        <!-- On its own line, aligned with the text of the label: 8px padding + 20px radio + 8px gap + 12px label padding. -->
-                        <p class="mb-0 -mt-2 pl-12 text-xs opacity-60" data-testid="moderation-ban-scope-ip-hint">
-                            {#if ipPreviewFailed}
-                                {$LL.report.moderate.ban.scope.error()}
-                            {:else if ipPreview === undefined}
-                                {$LL.report.moderate.ban.scope.loading()}
-                            {:else if !ipPreview.ipKnown}
-                                {$LL.report.moderate.ban.scope.ipUnknown()}
-                            {:else if ipPreview.includesModerator}
-                                {$LL.report.moderate.ban.scope.ipShared()}
-                            {:else}
-                                {$LL.report.moderate.ban.scope.ipHint()}
-                            {/if}
-                        </p>
-                    </fieldset>
-                    {#if banScope === "ip" && ipPreview !== undefined && canBanIp}
-                        <div
-                            class="flex flex-col gap-2 p-3 rounded-lg bg-white/5"
-                            data-testid="moderation-ban-ip-preview"
-                        >
-                            {#if ipPreview.users.length === 0}
-                                <p class="mb-0 text-sm">{$LL.report.moderate.ban.scope.nobody()}</p>
-                            {:else}
-                                <p class="mb-0 flex flex-row items-center gap-2 text-sm font-semibold">
-                                    <IconAlertTriangle font-size="20" class="shrink-0" />
-                                    {$LL.report.moderate.ban.scope.others({ count: ipPreview.users.length })}
-                                </p>
-                                <ul class="mb-0 flex flex-col gap-1 max-h-40 overflow-y-auto list-none p-0 pl-7">
-                                    {#each ipPreview.users as user, index (index)}
-                                        <li class="text-sm">{user.name}</li>
-                                    {/each}
-                                </ul>
-                            {/if}
-                        </div>
-                    {/if}
                     <p class="mb-0 flex flex-row items-center gap-2 font-semibold">
                         <IconAlertTriangle font-size="20" class="shrink-0" />
                         {$LL.report.moderate.ban.confirmContent()}
@@ -367,8 +308,6 @@
                 {$LL.report.moderate.remove.submit()}
             {:else if step === "kick"}
                 {$LL.report.moderate.kick.submit()}
-            {:else if banScope === "ip" && canBanIp && (ipPreview?.users.length ?? 0) > 0}
-                {$LL.report.moderate.ban.scope.submitWithOthers({ count: (ipPreview?.users.length ?? 0) + 1 })}
             {:else}
                 {$LL.report.moderate.ban.submit()}
             {/if}
