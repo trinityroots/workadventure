@@ -81,7 +81,15 @@ Do not edit generated `src/i18n/i18n-*.ts` files directly.
   (or the no-meetings line), so the button never shows once Google is linked.
 - Mic auto-mute: `startMicAutoMute()` (MainLayout onMount) mutes an idle microphone when the window
   loses focus or the tab hides (`focusStore` + `visibilityStore`, same machinery as PrivacyShutdown);
-  `isInActiveConversationStore` gates it so a running conversation keeps its mic.
+  `isTalkingWithOthersStore` gates it so a bubble or a stream from another participant keeps the mic.
+  That store ignores a space that only streams the player's own media, so a player alone in a meeting
+  area is muted (`isInActiveConversationStore` stays true there and drives the video layout, not this).
+  `PrivacyShutdownStore` shuts the camera down with the same gate and treats a hidden tab as away,
+  because a tab switch never fires a window blur.
+- Frame rate: `Phaser/Services/FrameRateLimiter.ts` (started in `App.svelte`) caps a visible game at 60 fps.
+  Once the world has loaded and the tab is hidden, it puts Phaser's clock to sleep and steps the loop from
+  a 33 ms timer, because the browser sends no animation frames to a hidden tab. The boot pump still drives
+  a window that starts hidden until then.
 - NPCs come from the game service (`Services/npcList.ts`, `GET /api/game/npc/list`) and spawn
   as native entities with the player-style `UsernameDisplay` badge whose availability dot is
   replaced by a 13px role icon (`Phaser/Components/npcRoleIcons.ts` — themed-color PNGs at
