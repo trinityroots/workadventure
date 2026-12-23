@@ -6,7 +6,7 @@
     import "phaser4-rex-plugins/plugins/awaitloader.js";
     import AwaitLoaderPlugin from "phaser4-rex-plugins/plugins/awaitloader-plugin.js";
     import OutlineFilterPlugin from "phaser4-rex-plugins/plugins/outlinefilter-plugin.js";
-    import type { Unsubscriber } from "svelte/store";
+    import { derived, type Unsubscriber } from "svelte/store";
     import {
         DEBUG_MODE,
         SENTRY_DSN_FRONT,
@@ -26,6 +26,7 @@
     import { Game } from "../Phaser/Game/Game";
     import { waScaleManager } from "../Phaser/Services/WaScaleManager";
     import { startBackgroundBootPump } from "../Phaser/Services/BackgroundBootPump";
+    import { startFrameRateLimiter } from "../Phaser/Services/FrameRateLimiter";
     import { HtmlUtils } from "../WebRtc/HtmlUtils";
     import { iframeListener } from "../Api/IframeListener";
     import { desktopApi } from "../Api/Desktop";
@@ -34,6 +35,7 @@
     import { FileListener } from "../Phaser/FileUpload/FileListener";
     import { isStructuredCloneSupported } from "../Utils/BrowserCompatibility";
     import { gameSceneIsLoadedStore } from "../Stores/GameSceneStore";
+    import { visibilityStore } from "../Stores/VisibilityStore";
     import GameOverlay from "./GameOverlay.svelte";
     import CoWebsitesContainer from "./EmbedScreens/CoWebsitesContainer.svelte";
     import BrowserNotSupported from "./BrowserNotSupported/BrowserNotSupported.svelte";
@@ -213,6 +215,11 @@
         game = new Game(config);
 
         stopBootPump = startBackgroundBootPump(game);
+        // The boot pump owns the clock of a window that starts hidden, so the limiter waits for the world to load.
+        stopFrameRateLimiter = startFrameRateLimiter(
+            game.loop,
+            derived([visibilityStore, gameSceneIsLoadedStore], ([visible, loaded]) => !visible && loaded),
+        );
 
         waScaleManager.setGame(game);
 
@@ -257,6 +264,7 @@
 
     let canvasSizeUnsubscriber: Unsubscriber;
     let stopBootPump: (() => void) | undefined;
+    let stopFrameRateLimiter: (() => void) | undefined;
     onMount(() => {
         canvasSizeUnsubscriber = canvasSize.subscribe(({ width, height }) => {
             if (width < 1 || height < 1) {
@@ -270,6 +278,7 @@
     onDestroy(() => {
         canvasSizeUnsubscriber?.();
         stopBootPump?.();
+        stopFrameRateLimiter?.();
         if (canvas && handleCanvasClick) {
             canvas.removeEventListener("click", handleCanvasClick);
         }

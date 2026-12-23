@@ -29,8 +29,8 @@ const { micState, conversationState, disableMicrophone } = vi.hoisted(() => {
 vi.mock("../../../src/front/Stores/MediaStore", () => ({
     requestedMicrophoneState: Object.assign(micState, { disableMicrophone }),
 }));
-vi.mock("../../../src/front/Stores/StreamableCollectionStore", () => ({
-    isInActiveConversationStore: conversationState,
+vi.mock("../../../src/front/Stores/IsTalkingWithOthersStore", () => ({
+    isTalkingWithOthersStore: conversationState,
 }));
 
 import { onVisibility, onWindowFocusChange } from "../../../src/front/Stores/MicAutoMute";
