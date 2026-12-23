@@ -1,39 +1,32 @@
-import { get, writable } from "svelte/store";
-import { videoStreamElementsStore } from "./PeerStore";
-import { isLiveStreamingStore } from "./IsStreamingStore";
+import { derived, get, writable } from "svelte/store";
 import { focusStore } from "./FocusStore";
+import { isTalkingWithOthersStore } from "./IsTalkingWithOthersStore";
+import { visibilityStore } from "./VisibilityStore";
 
 /**
- * A store that contains "true" if the webcam should be stopped for privacy reasons - i.e. if the user leaves the page while not in a discussion.
+ * A store that contains "true" if the webcam should be stopped for privacy reasons - i.e. if the user leaves the page
+ * (the window loses focus or the tab is hidden) while nobody is on the other end.
  */
 function createPrivacyShutdownStore() {
-    let privacyEnabled = false;
+    const { subscribe, set } = writable(false);
 
-    const { subscribe, set } = writable(privacyEnabled);
+    // A hidden tab never fires a window blur, so being away is either of the two.
+    const isAwayStore = derived([focusStore, visibilityStore], ([hasFocus, isVisible]) => !hasFocus || !isVisible);
 
-    // It is ok to not unsubscribe to this store because it is a singleton.
+    // It is ok to not unsubscribe to these stores because they are singletons.
     // eslint-disable-next-line svelte/no-ignored-unsubscribe
-    focusStore.subscribe((hasFocus) => {
-        const peerCount = get(videoStreamElementsStore).length;
-        const isLiveStreaming = get(isLiveStreamingStore);
-
-        if (!hasFocus && peerCount === 0 && !isLiveStreaming) {
-            privacyEnabled = true;
-            set(true);
-        }
-        if (hasFocus) {
-            privacyEnabled = false;
+    isAwayStore.subscribe((isAway) => {
+        if (!isAway) {
             set(false);
+        } else if (!get(isTalkingWithOthersStore)) {
+            set(true);
         }
     });
 
-    // It is ok to not unsubscribe to this store because it is a singleton.
+    // Once shut down, the devices stay off until the player is back, even if someone shows up in the meantime.
     // eslint-disable-next-line svelte/no-ignored-unsubscribe
-    videoStreamElementsStore.subscribe((peerElements) => {
-        const hasFocus = get(focusStore);
-        const isLiveStreaming = get(isLiveStreamingStore);
-        if (peerElements.length === 0 && hasFocus === false && !isLiveStreaming) {
-            privacyEnabled = true;
+    isTalkingWithOthersStore.subscribe((isTalking) => {
+        if (!isTalking && get(isAwayStore)) {
             set(true);
         }
     });

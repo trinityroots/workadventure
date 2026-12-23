@@ -1,15 +1,15 @@
 import { get } from "svelte/store";
 import { focusStore } from "./FocusStore";
 import { requestedMicrophoneState } from "./MediaStore";
-import { isInActiveConversationStore } from "./StreamableCollectionStore";
+import { isTalkingWithOthersStore } from "./IsTalkingWithOthersStore";
 import { visibilityStore } from "./VisibilityStore";
 
 let started = false;
 
-/** Mutes an idle microphone when the window loses focus; a running conversation keeps its mic. */
+/** Mutes the microphone when the window loses focus, unless someone is on the other end to hear it. */
 export function onWindowFocusChange(focused: boolean): void {
     if (focused) return;
-    if (get(isInActiveConversationStore)) return;
+    if (get(isTalkingWithOthersStore)) return;
     if (get(requestedMicrophoneState)) requestedMicrophoneState.disableMicrophone();
 }
 
