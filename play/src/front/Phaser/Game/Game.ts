@@ -13,6 +13,7 @@ import { ResizableScene } from "../Login/ResizableScene";
  */
 export class Game extends Phaser.Game {
     private _isDirty = false;
+    private drawingPaused = false;
 
     constructor(GameConfig: Phaser.Types.Core.GameConfig) {
         super(GameConfig);
@@ -56,7 +57,8 @@ export class Game extends Phaser.Game {
         eventEmitter.emit(Phaser.Core.Events.POST_STEP, time, delta);
 
         // This "if" is the changed introduced by the new "Game" class to avoid rendering unnecessarily.
-        if (SKIP_RENDER_OPTIMIZATIONS || this.isDirty()) {
+        // Checked first: isDirty() consumes the flag, which has to survive until drawing resumes.
+        if (!this.drawingPaused && (SKIP_RENDER_OPTIMIZATIONS || this.isDirty())) {
             const renderer = this.renderer;
 
             //  Run the Pre-render (clearing the canvas, setting background colors, etc)
@@ -112,6 +114,16 @@ export class Game extends Phaser.Game {
         }
 
         return false;
+    }
+
+    /**
+     * Stops or restarts rendering while the game logic keeps stepping. Resuming redraws the next frame.
+     */
+    public setDrawingPaused(paused: boolean): void {
+        this.drawingPaused = paused;
+        if (!paused) {
+            this.markDirty();
+        }
     }
 
     /**

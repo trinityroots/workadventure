@@ -11,15 +11,21 @@ export type FrameLoop = Pick<Core.TimeStep, "setFPSLimit" | "sleep" | "wake" | "
  *
  * While `reduced` is true (a hidden window) the browser stops delivering animation frames, so Phaser's own clock is
  * put to sleep and a timer steps the loop at HIDDEN_FPS_LIMIT instead: the game keeps applying remote events,
- * only slower. The timer is cleared and Phaser's clock is handed back as soon as `reduced` turns false.
+ * only slower. Nobody can see those steps, so `setDrawingPaused` turns rendering off for them. The timer is cleared
+ * and Phaser's clock is handed back as soon as `reduced` turns false.
  *
  * Returns a function that stops the limiter.
  */
-export function startFrameRateLimiter(loop: FrameLoop, reduced: Readable<boolean>): () => void {
+export function startFrameRateLimiter(
+    loop: FrameLoop,
+    reduced: Readable<boolean>,
+    setDrawingPaused: (paused: boolean) => void,
+): () => void {
     let timer: ReturnType<typeof setInterval> | undefined;
 
     const handBack = () => {
         if (timer !== undefined) {
+            setDrawingPaused(false);
             clearInterval(timer);
             timer = undefined;
             loop.wake();
@@ -33,6 +39,7 @@ export function startFrameRateLimiter(loop: FrameLoop, reduced: Readable<boolean
             handBack();
         } else if (timer === undefined) {
             loop.sleep();
+            setDrawingPaused(true);
             timer = setInterval(() => loop.tick(), Math.round(1000 / HIDDEN_FPS_LIMIT));
         }
     });
