@@ -219,6 +219,7 @@
         stopFrameRateLimiter = startFrameRateLimiter(
             game.loop,
             derived([visibilityStore, gameSceneIsLoadedStore], ([visible, loaded]) => !visible && loaded),
+            game.setDrawingPaused.bind(game),
         );
 
         waScaleManager.setGame(game);
